@@ -9,26 +9,40 @@ jobs:
     runs-on: ubuntu-22.04-arm   # 原生 arm64，不走 qemu
     steps:
       - uses: actions/checkout@v4
-      - name: Build in arm64 Ubuntu 20.04 (Qt 5.12.8, same as Kylin V10)
+      - name: vcan for smoke test (optional)
         run: |
-          docker run --rm --platform linux/arm64 -v "$PWD:/src" -w /src ubuntu:20.04 bash -ec '
+          sudo modprobe vcan && sudo ip link add dev vcan0 type vcan && sudo ip link set vcan0 up && ip -br link show vcan0 || echo "vcan not available"
+      - name: Build + smoke test in arm64 Ubuntu 20.04 (Qt 5.12.8, same as Kylin V10)
+        run: |
+          docker run --rm --network host --privileged -v "$PWD:/src" -w /src ubuntu:20.04 bash -ec '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -qq
-            apt-get install -y -qq --no-install-recommends build-essential qt5-qmake qtbase5-dev libqt5serialport5-dev file >/dev/null
-            rm -rf /tmp/b && mkdir -p /tmp/b/sdk /tmp/b/demo_host /tmp/b/app
-            (cd /tmp/b/sdk       && qmake /src/sdk/my_qserial.pro      && make -j$(nproc))
-            (cd /tmp/b/demo_host && qmake /src/demo_host/demo_host.pro && make -j$(nproc))
-            (cd /tmp/b/app       && qmake /src/tiaoguang_test.pro      && make -j$(nproc))
-            D=/src/dist/my_qserial-arm64
-            mkdir -p $D/include $D/lib $D/bin
-            cp /src/my_qserial.h                  $D/include/
-            cp /tmp/b/sdk/lib/libmy_qserial.a      $D/lib/
-            cp /tmp/b/demo_host/demo_host          $D/bin/
-            cp /tmp/b/app/tiaoguang_test           $D/bin/
-            cp /src/*.md $D/ 2>/dev/null || true
-            file $D/bin/* $D/lib/*
+            apt-get install -y -qq --no-install-recommends build-essential qt5-qmake qtbase5-dev libqt5serialport5-dev \
+                socat can-utils iproute2 file >/dev/null
+            D=/src/dist/tg_alarm-arm64
+            mkdir -p $D/host/include $D/host/lib $D/host/bin $D/board/bin
+
+            # ---- 上位机：只有 tg_alarm_start() ----
+            cd /src/tg_alarm
+            gcc -O2 -Wall -Wextra -fPIC -c tg_alarm_client.c -o /tmp/tg_alarm_client.o
+            ar rcs $D/host/lib/libtg_alarm.a /tmp/tg_alarm_client.o
+            gcc -shared -o $D/host/lib/libtg_alarm.so /tmp/tg_alarm_client.o
+            gcc -O2 -Wall demo_alarm.c -I. $D/host/lib/libtg_alarm.a -o $D/host/bin/demo_alarm
+            cp tg_alarm.h $D/host/include/
+
+            # ---- 下位机：常驻转发程序 + 原测试界面 ----
+            mkdir -p /tmp/b/fwd /tmp/b/app
+            (cd /tmp/b/fwd && qmake /src/tg_forwarder/tg_forwarder.pro && make -j$(nproc))
+            (cd /tmp/b/app && qmake /src/tiaoguang_test.pro && make -j$(nproc))
+            cp /tmp/b/fwd/tg_forwarder /tmp/b/app/tiaoguang_test $D/board/bin/
+            cp /src/my_qserial_*.md $D/board/ 2>/dev/null || true
+            file $D/host/bin/* $D/host/lib/* $D/board/bin/*
+
+            # ---- 冒烟测试 ----
+            mkdir -p /tmp/t && cp $D/host/bin/demo_alarm $D/board/bin/tg_forwarder /tmp/t/
+            bash /src/ci/smoke_test.sh /tmp/t
           '
       - uses: actions/upload-artifact@v4
         with:
-          name: my_qserial-arm64
-          path: dist/my_qserial-arm64
+          name: tg_alarm-arm64
+          path: dist/tg_alarm-arm64

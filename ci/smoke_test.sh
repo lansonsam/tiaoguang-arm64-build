@@ -1,0 +1,45 @@
+#!/bin/bash
+# 端到端冒烟测试：socat 虚拟串口模拟 TG 板，vcan0（若可用）模拟 CAN 总线
+set -u
+B=$1   # 产物 bin 目录
+cd /tmp
+socat -d -d pty,raw,echo=0,link=/tmp/tty_fwd pty,raw,echo=0,link=/tmp/tty_tg 2>/dev/null &
+sleep 1
+CAN=vcan0
+ip link show vcan0 >/dev/null 2>&1 || CAN=none
+if [ "$CAN" != none ]; then candump -L vcan0 > /tmp/can.log 2>&1 & fi
+
+# TG 板侧：把收到的 232 字节以 hex 记录下来
+( stty -F /tmp/tty_tg raw -echo; od -An -tx1 -v -w1 < /tmp/tty_tg > /tmp/tg_rx.hex ) &
+sleep 0.5
+
+QT_FORCE_STDERR_LOGGING=1 $B/tg_forwarder -p /tmp/tty_fwd -c $CAN -a 3 > /tmp/fwd.log 2>&1 &
+FWD=$!
+sleep 1.5
+
+fail=0
+$B/demo_alarm; echo "demo_alarm exit=$? (CAN=$CAN)"
+sleep 0.5
+# 模拟消音按钮
+printf '\x7e\x06\x00\x01\x7a\xaa' > /tmp/tty_tg
+sleep 0.8
+# 模拟音量 50%
+printf '\x7e\x06\x01\x32\xf6\xaa' > /tmp/tty_tg
+sleep 0.8
+kill $FWD; sleep 0.3
+
+RX=$(tr -d ' \n' < /tmp/tg_rx.hex)
+echo "== forwarder log ==";  cat /tmp/fwd.log
+echo "== TG board received: $RX"
+[[ $RX == *230602005?0a* || $RX == *2306020057* ]] && echo "PASS buzzer on"  || { echo "FAIL buzzer on";  fail=1; }
+[[ $RX == *2306030042* ]]                         && echo "PASS buzzer off (mute)" || { echo "FAIL buzzer off"; fail=1; }
+grep -q "ALARM_START" /tmp/fwd.log && echo "PASS udp received" || { echo "FAIL udp"; fail=1; }
+if [ "$CAN" != none ]; then
+  sleep 0.3; echo "== CAN =="; cat /tmp/can.log
+  grep -q "200#0151031C00000002" /tmp/can.log && echo "PASS CAN play AW003"   || { echo "FAIL CAN play"; fail=1; }
+  grep -q "200#0151001C00000002" /tmp/can.log && echo "PASS CAN stop (mute)"  || { echo "FAIL CAN stop"; fail=1; }
+  grep -q "200#0151000E00000002" /tmp/can.log && echo "PASS CAN volume 50%"   || { echo "FAIL CAN volume"; fail=1; }
+else
+  echo "SKIP CAN checks (vcan not available)"
+fi
+exit $fail
