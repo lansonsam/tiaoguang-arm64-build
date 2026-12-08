@@ -1,0 +1,37 @@
+name: build-arm64
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  arm64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Build in arm64 Ubuntu 20.04 (Qt 5.12.8, same as Kylin V10)
+        run: |
+          docker run --rm --platform linux/arm64 -v "$PWD:/src" -w /src ubuntu:20.04 bash -ec '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends build-essential qt5-qmake qtbase5-dev libqt5serialport5-dev file >/dev/null
+            rm -rf /tmp/b && mkdir -p /tmp/b/sdk /tmp/b/demo_host /tmp/b/app
+            (cd /tmp/b/sdk       && qmake /src/sdk/my_qserial.pro      && make -j$(nproc))
+            (cd /tmp/b/demo_host && qmake /src/demo_host/demo_host.pro && make -j$(nproc))
+            (cd /tmp/b/app       && qmake /src/tiaoguang_test.pro      && make -j$(nproc))
+            D=/src/dist/my_qserial-arm64
+            mkdir -p $D/include $D/lib $D/bin
+            cp /src/my_qserial.h                  $D/include/
+            cp /tmp/b/sdk/lib/libmy_qserial.a      $D/lib/
+            cp /tmp/b/demo_host/demo_host          $D/bin/
+            cp /tmp/b/app/tiaoguang_test           $D/bin/
+            cp /src/*.md $D/ 2>/dev/null || true
+            file $D/bin/* $D/lib/*
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: my_qserial-arm64
+          path: dist/my_qserial-arm64
