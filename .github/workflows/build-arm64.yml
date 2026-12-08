@@ -6,12 +6,9 @@ on:
 
 jobs:
   arm64:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04-arm   # 原生 arm64，不走 qemu
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
-        with:
-          platforms: arm64
       - name: Build in arm64 Ubuntu 20.04 (Qt 5.12.8, same as Kylin V10)
         run: |
           docker run --rm --platform linux/arm64 -v "$PWD:/src" -w /src ubuntu:20.04 bash -ec '
