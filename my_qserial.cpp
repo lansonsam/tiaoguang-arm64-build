@@ -63,7 +63,6 @@ my_qserial::my_qserial(QObject *parent) : QObject(parent)
     spk_folder = 0x00;      // 默认停止
     spk_level = 0x1C;       // 默认 100% 音量
     alarm_audio = 0x01;     // 报警音频类型，默认 0x01
-    buzzer_enabled = true;  // 报警时默认响蜂鸣器
 
     qDebug() << "in main thread";
 }
@@ -461,8 +460,7 @@ bool my_qserial::send_speaker_frame()
 
 bool my_qserial::alarm_start()
 {
-    if (buzzer_enabled)
-        send_buzz(0);                   // 232: 蜂鸣器响
+    send_buzz(0);                       // 232: 蜂鸣器响
     return start_speaker(alarm_audio);  // CAN: 播放报警音频
 }
 
@@ -470,11 +468,6 @@ bool my_qserial::alarm_stop()
 {
     send_buzz(1);                       // 232: 蜂鸣器停
     return stop_speaker();              // CAN: 停止播放
-}
-
-void my_qserial::set_buzzer_enabled(bool en)
-{
-    buzzer_enabled = en;
 }
 
 void my_qserial::set_alarm_audio(uint8_t folder)
