@@ -78,6 +78,13 @@ public:
     void set_alarm_audio(uint8_t folder);
 
     /**
+     * @brief 报警时蜂鸣器是否参与（默认 true）
+     *
+     * @param en false：alarm_start() 只播扬声器，不响蜂鸣器
+     */
+    void set_buzzer_enabled(bool en);
+
+    /**
      * @param b 1 灯亮  0 灯灭
     */
     //正常灯控制
@@ -127,6 +134,7 @@ private:
     uint8_t spk_folder;     // 当前播放的文件夹（0x00 为停止）
     uint8_t spk_level;      // 当前音量档位 0x00~0x1C
     uint8_t alarm_audio;    // 报警音频类型，默认 0x01
+    bool buzzer_enabled;    // 报警时是否响蜂鸣器，默认 true
 
 };
 #endif // MY_QSERIAL_H

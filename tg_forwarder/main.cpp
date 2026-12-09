@@ -5,7 +5,8 @@
 //   实体消音按钮（232 上报 7E 06 00 01）-> 蜂鸣器停 + 扬声器停
 //   实体音量旋钮（232 上报 7E 06 01 xx）-> my_qserial 内部换算后下发 CAN 音量
 //
-// 用法：tg_forwarder [-p ttyAMA1] [-c can0] [-a 4] [-i 0x200] [-l 0.0.0.0] [-u 9527]
+// 用法：tg_forwarder [-p ttyAMA1] [-c can0] [-a 4] [-i 0x200] [-l 0.0.0.0] [-u 9527] [--buzzer]
+//   默认报警只播扬声器，蜂鸣器不响；加 --buzzer 恢复蜂鸣器
 
 #include "my_qserial.h"
 #include <QCoreApplication>
@@ -29,7 +30,8 @@ int main(int argc, char *argv[])
     QCommandLineOption optId    ({"i", "id"},     "CAN 发送帧 ID",     "id",    "0x200");
     QCommandLineOption optListen({"l", "listen"}, "UDP 监听地址",      "addr",  "0.0.0.0");
     QCommandLineOption optUdp   ({"u", "udp"},    "UDP 端口",          "udp",   "9527");
-    p.addOptions({optPort, optCan, optAudio, optId, optListen, optUdp});
+    QCommandLineOption optBuzz  ("buzzer",        "报警时同时响蜂鸣器（默认不响）");
+    p.addOptions({optPort, optCan, optAudio, optId, optListen, optUdp, optBuzz});
     p.process(app);
 
     my_qserial dev;
@@ -41,6 +43,8 @@ int main(int argc, char *argv[])
     dev.setCanInterface(p.value(optCan));
     dev.setCanFrameId(p.value(optId).toUInt(nullptr, 0));
     dev.set_alarm_audio(static_cast<uint8_t>(p.value(optAudio).toUInt(nullptr, 0)));
+    dev.set_buzzer_enabled(p.isSet(optBuzz));
+    qInfo() << "报警蜂鸣器:" << (p.isSet(optBuzz) ? "开" : "关");
 
     if (!dev.init()) {
         if (!dev.port->isOpen()) {
@@ -74,7 +78,7 @@ int main(int argc, char *argv[])
             QByteArray reply;
             if (cmd == "ALARM_START") {
                 bool canOk = dev.alarm_start();
-                reply = canOk ? "OK" : "ERR can send failed (buzzer sent)";
+                reply = canOk ? "OK" : "ERR can send failed";
                 qInfo().noquote() << "[udp]" << d.senderAddress().toString() << "ALARM_START ->" << reply;
             } else {
                 reply = "ERR unknown command";
