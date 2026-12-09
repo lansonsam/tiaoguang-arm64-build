@@ -25,6 +25,7 @@
 #define SEND_END 0X0A
 #define RECEIVE_START 0x7E
 #define RECEIVE_END 0xAA
+uint8_t crc_calc(const uint8_t *data, uint16_t len);   // 定义在文件后部
 typedef enum
 {
     RECEIVE_FRAME_START_STATUS,
@@ -166,7 +167,15 @@ void my_qserial::handle_data()
             if (static_cast<uint>(responseData.length()) >= length)
             {
                 if (static_cast<uchar>(responseData.at(LENGTH - 1)) == RECEIVE_END)
-                    frames.append(responseData);
+                {
+                    // CRC8 覆盖 长度+类型+数据 三个字节（与发送方向同一算法）
+                    const uint8_t crc = crc_calc(reinterpret_cast<const uint8_t *>(responseData.constData()) + 1, 3);
+                    if (crc == static_cast<uchar>(responseData.at(4)))
+                        frames.append(responseData);
+                    else
+                        qWarning() << "CRC error, drop frame:" << toHexadecimal(responseData)
+                                   << "expect crc" << QString::number(crc, 16);
+                }
                 responseData.clear();
                 rx_status = RECEIVE_FRAME_START_STATUS;
                 // 注意：不能 break 出 for 循环，同一次 readAll 里可能还有后续帧

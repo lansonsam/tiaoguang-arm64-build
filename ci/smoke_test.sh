@@ -23,6 +23,10 @@ fail=0
 $B/demo_alarm; RC=$?; echo "demo_alarm exit=$RC (CAN=$CAN)"
 if [ "$CAN" != none ] && [ $RC -ne 0 ]; then echo "FAIL demo_alarm"; fail=1; fi
 sleep 0.5
+# 模拟一个 CRC 错误的消音帧（正确 CRC 是 7A，这里给 00）：必须被丢弃，不能触发停止
+printf '\x7e\x06\x00\x01\x00\xaa' > /tmp/tty_tg
+sleep 0.8
+RX_BAD=$(tr -d ' \n' < /tmp/tg_rx.hex)
 # 模拟消音按钮
 printf '\x7e\x06\x00\x01\x7a\xaa' > /tmp/tty_tg
 sleep 0.8
@@ -36,6 +40,7 @@ echo "== forwarder log ==";  cat /tmp/fwd.log
 echo "== TG board received: $RX"
 [[ $RX == *2306020057* ]] && echo "PASS buzzer on"  || { echo "FAIL buzzer on";  fail=1; }
 [[ $RX == *2306030042* ]]                         && echo "PASS buzzer off (mute)" || { echo "FAIL buzzer off"; fail=1; }
+[[ $RX_BAD != *2306030042* ]] && grep -q "CRC error" /tmp/fwd.log && echo "PASS bad-CRC frame dropped" || { echo "FAIL bad-CRC frame not dropped"; fail=1; }
 grep -q "ALARM_START" /tmp/fwd.log && echo "PASS udp received" || { echo "FAIL udp"; fail=1; }
 if [ "$CAN" != none ]; then
   sleep 0.3; echo "== CAN =="; cat /tmp/can.log
