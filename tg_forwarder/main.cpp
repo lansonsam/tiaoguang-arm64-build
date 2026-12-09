@@ -5,7 +5,7 @@
 //   实体消音按钮（232 上报 7E 06 00 01）-> 蜂鸣器停 + 扬声器停
 //   实体音量旋钮（232 上报 7E 06 01 xx）-> my_qserial 内部换算后下发 CAN 音量
 //
-// 用法：tg_forwarder [-p ttyAMA1] [-c can0] [-a 1] [-i 0x200] [-l 0.0.0.0] [-u 9527]
+// 用法：tg_forwarder [-p ttyAMA1] [-c can0] [-a 4] [-i 0x200] [-l 0.0.0.0] [-u 9527]
 
 #include "my_qserial.h"
 #include <QCoreApplication>
@@ -25,7 +25,7 @@ int main(int argc, char *argv[])
     p.addHelpOption();
     QCommandLineOption optPort  ({"p", "port"},   "串口名",            "port",  "ttyAMA1");
     QCommandLineOption optCan   ({"c", "can"},    "CAN 接口",          "can",   "can0");
-    QCommandLineOption optAudio ({"a", "audio"},  "报警音频号 1~255",  "audio", "1");
+    QCommandLineOption optAudio ({"a", "audio"},  "报警音频号 1~255",  "audio", "4");
     QCommandLineOption optId    ({"i", "id"},     "CAN 发送帧 ID",     "id",    "0x200");
     QCommandLineOption optListen({"l", "listen"}, "UDP 监听地址",      "addr",  "0.0.0.0");
     QCommandLineOption optUdp   ({"u", "udp"},    "UDP 端口",          "udp",   "9527");

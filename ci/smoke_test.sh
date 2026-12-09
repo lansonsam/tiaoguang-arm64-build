@@ -15,7 +15,7 @@ stdbuf -o0 od -An -tx1 -v -w1 < /tmp/tty_tg > /tmp/tg_rx.hex &
 OD=$!
 sleep 0.5
 
-QT_FORCE_STDERR_LOGGING=1 $B/tg_forwarder -p /tmp/tty_fwd -c $CAN -a 3 > /tmp/fwd.log 2>&1 &
+QT_FORCE_STDERR_LOGGING=1 $B/tg_forwarder -p /tmp/tty_fwd -c $CAN > /tmp/fwd.log 2>&1 &
 FWD=$!
 sleep 1.5
 
@@ -44,7 +44,7 @@ echo "== TG board received: $RX"
 grep -q "ALARM_START" /tmp/fwd.log && echo "PASS udp received" || { echo "FAIL udp"; fail=1; }
 if [ "$CAN" != none ]; then
   sleep 0.3; echo "== CAN =="; cat /tmp/can.log
-  grep -q "200#0151031C00000002" /tmp/can.log && echo "PASS CAN play AW003"   || { echo "FAIL CAN play"; fail=1; }
+  grep -q "200#0151041C00000002" /tmp/can.log && echo "PASS CAN play AW004"   || { echo "FAIL CAN play"; fail=1; }
   grep -q "200#0151001C00000002" /tmp/can.log && echo "PASS CAN stop (mute)"  || { echo "FAIL CAN stop"; fail=1; }
   grep -q "200#0151000E00000002" /tmp/can.log && echo "PASS CAN volume 50%"   || { echo "FAIL CAN volume"; fail=1; }
 else
