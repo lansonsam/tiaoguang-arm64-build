@@ -38,7 +38,7 @@ kill $FWD; sleep 0.3; kill $OD 2>/dev/null
 RX=$(tr -d ' \n' < /tmp/tg_rx.hex)
 echo "== forwarder log ==";  cat /tmp/fwd.log
 echo "== TG board received: $RX"
-[[ $RX == *2306020057* ]] && echo "PASS buzzer on"  || { echo "FAIL buzzer on";  fail=1; }
+[[ $RX != *2306020057* ]] && echo "PASS buzzer NOT turned on"  || { echo "FAIL buzzer was turned on";  fail=1; }
 [[ $RX == *2306030042* ]]                         && echo "PASS buzzer off (mute)" || { echo "FAIL buzzer off"; fail=1; }
 [[ $RX_BAD != *2306030042* ]] && grep -q "CRC error" /tmp/fwd.log && echo "PASS bad-CRC frame dropped" || { echo "FAIL bad-CRC frame not dropped"; fail=1; }
 grep -q "ALARM_START" /tmp/fwd.log && echo "PASS udp received" || { echo "FAIL udp"; fail=1; }

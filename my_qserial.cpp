@@ -460,7 +460,7 @@ bool my_qserial::send_speaker_frame()
 
 bool my_qserial::alarm_start()
 {
-    send_buzz(0);                       // 232: 蜂鸣器响
+    send_buzz(1);                       // 232: 发蜂鸣器停（报警时蜂鸣器不响，只播扬声器）
     return start_speaker(alarm_audio);  // CAN: 播放报警音频
 }
 
