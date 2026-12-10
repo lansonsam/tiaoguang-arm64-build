@@ -78,6 +78,13 @@ public:
     void set_alarm_audio(uint8_t folder);
 
     /**
+     * @brief 设置音量持久化文件路径（默认 /etc/tg_forwarder.ini）
+     * @note 须在 init() 之前调用；文件里保存最后一次调光板上报的音量(0~100)
+     * @param path ini 文件路径
+     */
+    void setVolumeStorage(const QString &path);
+
+    /**
      * @param b 1 灯亮  0 灯灭
     */
     //正常灯控制
@@ -113,6 +120,8 @@ private:
     bool stop_speaker();
     bool send_speaker_frame();
     bool update_speaker_volume(int percent);
+    int  load_stored_volume();          // 读持久化音量(0~100)，首次默认 50
+    void store_volume(int percent);     // 写持久化音量
 
 private:
     QThread *my_thread;
@@ -127,6 +136,7 @@ private:
     uint8_t spk_folder;     // 当前播放的文件夹（0x00 为停止）
     uint8_t spk_level;      // 当前音量档位 0x00~0x1C
     uint8_t alarm_audio;    // 报警音频类型，默认 0x01
+    QString volume_store_path;  // 音量持久化文件
 
 };
 #endif // MY_QSERIAL_H

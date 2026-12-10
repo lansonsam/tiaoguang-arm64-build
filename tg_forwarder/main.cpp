@@ -1,11 +1,11 @@
 // tg_forwarder：下位机常驻转发程序（跑在接着 ttyAMA1 / can0 的板子上）
 //
 //   上位机 tg_alarm_start()  --UDP "ALARM_START"-->  本程序
-//       -> 232 蜂鸣器响 + CAN 扬声器播放报警音
+//       -> 232 蜂鸣器停(不响) + CAN 扬声器播放报警音
 //   实体消音按钮（232 上报 7E 06 00 01）-> 蜂鸣器停 + 扬声器停
 //   实体音量旋钮（232 上报 7E 06 01 xx）-> my_qserial 内部换算后下发 CAN 音量
 //
-// 用法：tg_forwarder [-p ttyAMA1] [-c can0] [-a 4] [-i 0x200] [-l 0.0.0.0] [-u 9527]
+// 用法：tg_forwarder [-p ttyAMA1] [-c can0] [-a 4] [-i 0x200] [-l 0.0.0.0] [-u 9527] [-f /etc/tg_forwarder.ini]
 
 #include "my_qserial.h"
 #include <QCoreApplication>
@@ -29,8 +29,13 @@ int main(int argc, char *argv[])
     QCommandLineOption optId    ({"i", "id"},     "CAN 发送帧 ID",     "id",    "0x200");
     QCommandLineOption optListen({"l", "listen"}, "UDP 监听地址",      "addr",  "0.0.0.0");
     QCommandLineOption optUdp   ({"u", "udp"},    "UDP 端口",          "udp",   "9527");
-    p.addOptions({optPort, optCan, optAudio, optId, optListen, optUdp});
+    QCommandLineOption optVol   ({"f", "volfile"},"音量持久化文件",    "file",  "/etc/tg_forwarder.ini");
+    p.addOptions({optPort, optCan, optAudio, optId, optListen, optUdp, optVol});
     p.process(app);
+
+    // 版本标识：用来确认板子上跑的是不是这一版
+    qInfo().noquote() << "tg_forwarder build" << __DATE__ << __TIME__
+                      << "| 报警: 蜂鸣器不响(发 23 06 03), 扬声器播 AW" + QString("%1").arg(p.value(optAudio).toUInt(nullptr, 0), 3, 10, QChar('0'));
 
     my_qserial dev;
     QObject::connect(&dev, &my_qserial::error, [](const QString &s) {
@@ -41,6 +46,7 @@ int main(int argc, char *argv[])
     dev.setCanInterface(p.value(optCan));
     dev.setCanFrameId(p.value(optId).toUInt(nullptr, 0));
     dev.set_alarm_audio(static_cast<uint8_t>(p.value(optAudio).toUInt(nullptr, 0)));
+    dev.setVolumeStorage(p.value(optVol));
 
     if (!dev.init()) {
         if (!dev.port->isOpen()) {
@@ -74,7 +80,7 @@ int main(int argc, char *argv[])
             QByteArray reply;
             if (cmd == "ALARM_START") {
                 bool canOk = dev.alarm_start();
-                reply = canOk ? "OK" : "ERR can send failed (buzzer sent)";
+                reply = canOk ? "OK" : "ERR can send failed";
                 qInfo().noquote() << "[udp]" << d.senderAddress().toString() << "ALARM_START ->" << reply;
             } else {
                 reply = "ERR unknown command";

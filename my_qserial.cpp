@@ -1,5 +1,6 @@
 #include "my_qserial.h"
 #include <QMutex>
+#include <QSettings>
 
 // SocketCAN（语音播报器）
 #include <sys/socket.h>
@@ -61,8 +62,9 @@ my_qserial::my_qserial(QObject *parent) : QObject(parent)
     can_frame_id = 0x200;
     can_interface = "can0";
     spk_folder = 0x00;      // 默认停止
-    spk_level = 0x1C;       // 默认 100% 音量
     alarm_audio = 0x01;     // 报警音频类型，默认 0x01
+    volume_store_path = QStringLiteral("/etc/tg_forwarder.ini");
+
 
     qDebug() << "in main thread";
 }
@@ -295,6 +297,7 @@ void my_qserial::send_led(uint8_t led,uint8_t ctrl)
     }
     //port->write(writebuf,writebuf.size());
     //disconnect(this->port,SIGNAL(readyRead()),this,SLOT(handle_data()));
+    qInfo().noquote() << "[232 tx]" << toHexadecimal(QByteArray((const char *)&uart_data, sizeof(uart_data)));
     mutex.lock();
     port->write((char *)&uart_data, sizeof(uart_data));
 
@@ -326,6 +329,7 @@ void my_qserial::send_buzz(int buzz_data)
     }
     //port->write(writebuf,writebuf.size());
     //disconnect(this->port,SIGNAL(readyRead()),this,SLOT(handle_data()));
+    qInfo().noquote() << "[232 tx]" << toHexadecimal(QByteArray((const char *)&uart_data, sizeof(uart_data)));
     mutex.lock();
     port->write((char *)&uart_data, sizeof(uart_data));
 
@@ -356,6 +360,14 @@ void my_qserial::setCanFrameId(uint32_t id)
 // 串口 + CAN 一次性初始化：串口打不开直接失败；串口正常再看 CAN
 bool my_qserial::init()
 {
+    // 初始音量：读取上次调光板上报并存下来的音量；首次初始化默认 50%
+    // 放在 init() 里而不是构造函数：此时 setVolumeStorage() 等配置已经完成
+    {
+        const int v = load_stored_volume();
+        spk_level = static_cast<uint8_t>((v * 0x1C + 50) / 100);
+        qInfo() << "初始音量:" << v << "% (level" << QString::number(spk_level, 16) + ")";
+    }
+
     init_port();
 
     if (!port->isOpen())
@@ -470,6 +482,32 @@ bool my_qserial::alarm_stop()
     return stop_speaker();              // CAN: 停止播放
 }
 
+void my_qserial::setVolumeStorage(const QString &path)
+{
+    if (!path.isEmpty())
+        volume_store_path = path;
+}
+
+int my_qserial::load_stored_volume()
+{
+    QSettings st(volume_store_path, QSettings::IniFormat);
+    bool ok = false;
+    int v = st.value(QStringLiteral("volume/percent"), 50).toInt(&ok);
+    if (!ok) v = 50;             // 第一次初始化：50%
+    if (v < 0)   v = 0;
+    if (v > 100) v = 100;
+    return v;
+}
+
+void my_qserial::store_volume(int percent)
+{
+    QSettings st(volume_store_path, QSettings::IniFormat);
+    st.setValue(QStringLiteral("volume/percent"), percent);
+    st.sync();
+    if (st.status() != QSettings::NoError)
+        qWarning() << "音量保存失败:" << volume_store_path;
+}
+
 void my_qserial::set_alarm_audio(uint8_t folder)
 {
     if (folder != 0)
@@ -498,6 +536,8 @@ bool my_qserial::update_speaker_volume(int percent)
     if (level > 0x1C) level = 0x1C;
 
     spk_level = static_cast<uint8_t>(level);
+
+    store_volume(percent);      // 记下最后一次调光板上报的音量
 
     // CAN 没打开时只记录音量，不反复报错
     if (can_fd < 0)

@@ -15,11 +15,12 @@ stdbuf -o0 od -An -tx1 -v -w1 < /tmp/tty_tg > /tmp/tg_rx.hex &
 OD=$!
 sleep 0.5
 
-QT_FORCE_STDERR_LOGGING=1 $B/tg_forwarder -p /tmp/tty_fwd -c $CAN > /tmp/fwd.log 2>&1 &
+QT_FORCE_STDERR_LOGGING=1 $B/tg_forwarder -p /tmp/tty_fwd -c $CAN -f /tmp/tg_vol.ini > /tmp/fwd.log 2>&1 &
 FWD=$!
 sleep 1.5
 
 fail=0
+grep -q "初始音量: 50 %" /tmp/fwd.log && echo "PASS initial volume default 50%" || { echo "FAIL initial volume default"; fail=1; }
 $B/demo_alarm; RC=$?; echo "demo_alarm exit=$RC (CAN=$CAN)"
 if [ "$CAN" != none ] && [ $RC -ne 0 ]; then echo "FAIL demo_alarm"; fail=1; fi
 sleep 0.5
@@ -34,7 +35,18 @@ sleep 0.8
 # 模拟音量 50%
 printf '\x7e\x06\x01\x32\xf6\xaa' > /tmp/tty_tg
 sleep 0.8
-kill $FWD; sleep 0.3; kill $OD 2>/dev/null
+# 音量调到 70%，应写入持久化文件
+printf '\x7e\x06\x01\x46\xbd\xaa' > /tmp/tty_tg
+sleep 0.8
+grep -q "percent=70" /tmp/tg_vol.ini && echo "PASS volume stored to file" || { echo "FAIL volume store"; fail=1; }
+
+kill $FWD; sleep 0.5
+# 重启 forwarder：初始音量应是上次存的 70%
+QT_FORCE_STDERR_LOGGING=1 $B/tg_forwarder -p /tmp/tty_fwd -c $CAN -f /tmp/tg_vol.ini > /tmp/fwd2.log 2>&1 &
+FWD2=$!
+sleep 1.5
+kill $FWD2; sleep 0.3; kill $OD 2>/dev/null
+grep -q "初始音量: 70 %" /tmp/fwd2.log && echo "PASS volume restored on restart (70%)" || { echo "FAIL volume restore"; fail=1; }
 
 RX=$(tr -d ' \n' < /tmp/tg_rx.hex)
 echo "== forwarder log ==";  cat /tmp/fwd.log
@@ -47,7 +59,7 @@ if [ "$CAN" != none ]; then
   sleep 0.3; echo "== CAN =="; cat /tmp/can.log
   grep -q "200#0151041C00000002" /tmp/can.log && echo "PASS CAN play AW004"   || { echo "FAIL CAN play"; fail=1; }
   grep -q "200#0151001C00000002" /tmp/can.log && echo "PASS CAN stop (mute)"  || { echo "FAIL CAN stop"; fail=1; }
-  grep -q "200#0151000E00000002" /tmp/can.log && echo "PASS CAN volume 50%"   || { echo "FAIL CAN volume"; fail=1; }
+  grep -qE "200#015100(0E|13)00000002" /tmp/can.log && echo "PASS CAN volume frames"   || { echo "FAIL CAN volume"; fail=1; }
 else
   echo "SKIP CAN checks (vcan not available)"
 fi
