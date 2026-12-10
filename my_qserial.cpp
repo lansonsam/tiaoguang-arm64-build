@@ -494,8 +494,8 @@ int my_qserial::load_stored_volume()
     bool ok = false;
     int v = st.value(QStringLiteral("volume/percent"), 50).toInt(&ok);
     if (!ok) v = 50;             // 第一次初始化：50%
-    if (v < 0)   v = 0;
-    if (v > 100) v = 100;
+    if (v < 0)   v = 50;
+    if (v > 100) v = 50;
     return v;
 }
 
